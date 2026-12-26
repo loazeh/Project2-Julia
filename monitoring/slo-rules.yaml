@@ -1,0 +1,58 @@
+# SLO of the agent, over 30 days:
+#   availability  99% of the questions get a complete answer (not an error, not "the price model is unavailable")
+#   latency       95% of the questions are answered within 30 seconds
+# Refused questions are left out: the guardrail answers them in a millisecond and they would flatter both numbers.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: price-agent-slo
+spec:
+  groups:
+    - name: price-agent-slo
+      rules:
+        - record: agent:bad_ratio:rate5m
+          expr: |
+            sum(rate(agent_requests_total{outcome=~"error|degraded"}[5m]))
+            / sum(rate(agent_requests_total{outcome!="refused"}[5m]))
+        - record: agent:bad_ratio:rate1h
+          expr: |
+            sum(rate(agent_requests_total{outcome=~"error|degraded"}[1h]))
+            / sum(rate(agent_requests_total{outcome!="refused"}[1h]))
+        - record: agent:fast_ratio:rate5m
+          expr: |
+            sum(rate(agent_request_latency_seconds_bucket{le="30.0"}[5m]))
+            / sum(rate(agent_request_latency_seconds_count[5m]))
+
+        # Burn rate 14.4 uses 2% of the monthly error budget in one hour. The long window proves that it is serious,
+        # the short one ends the alert soon after the fix. At least 5 questions, so one failure does not page anybody.
+        - alert: AgentErrorBudgetBurn
+          expr: |
+            agent:bad_ratio:rate5m > 14.4 * 0.01
+            and agent:bad_ratio:rate1h > 14.4 * 0.01
+            and sum(increase(agent_requests_total{outcome!="refused"}[5m])) >= 5
+          for: 1m
+          labels: {severity: page}
+          annotations:
+            summary: "{{ $value | humanizePercentage }} of the questions fail (SLO: at most 1%)"
+            runbook: "docs/RUNBOOK.md, section 7: find the failing span in MLflow, then fix that component"
+        - alert: AgentSlow
+          expr: agent:fast_ratio:rate5m < 0.95
+          for: 5m
+          labels: {severity: ticket}
+          annotations:
+            summary: "Only {{ $value | humanizePercentage }} of the questions are answered within 30 s (SLO: 95%)"
+            runbook: "docs/RUNBOOK.md, section 7: check the saturation panel and the CPU of the ollama pod"
+        - alert: AgentDown
+          expr: absent(up{job="price-agent"} == 1)
+          for: 2m
+          labels: {severity: page}
+          annotations:
+            summary: "Prometheus cannot reach the agent"
+            runbook: "docs/RUNBOOK.md, section 7: kubectl -n mobile-price get pods"
+        - alert: PriceModelInputDrift
+          expr: max by (feature) (mobile_price_feature_drift_psi) > 0.25
+          for: 5m
+          labels: {severity: ticket}
+          annotations:
+            summary: 'Input drift on {{ $labels.feature }}: PSI {{ $value | printf "%.2f" }} (limit 0.25)'
+            runbook: "docs/RUNBOOK.md, section 7: compare recent requests with data/train.csv, then retrain"

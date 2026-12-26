@@ -1,0 +1,4 @@
+# Linux containers and CI run these files
+*.sh text eol=lf
+Dockerfile* text eol=lf
+k8s/llm/Modelfile text eol=lf

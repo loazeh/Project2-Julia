@@ -6,6 +6,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from mobile_price.config import Config
+from mobile_price.data import load_train, split_features_target
+from mobile_price.drift import build_reference, write_reference
 from mobile_price.gate import evaluate_promotion_gate, load_existing_metrics, write_promotion_report
 from mobile_price.predict import predict_file
 from mobile_price.train import run_training
@@ -19,6 +21,7 @@ def build_parser():
     p.add_argument("--input", default=None)
     p.add_argument("--output", default=None)
     sub.add_parser("gate", help="evaluate the promotion gate against saved metrics")
+    sub.add_parser("drift-reference", help="rebuild the training distribution used for drift monitoring")
     s = sub.add_parser("serve", help="start the FastAPI prediction server")
     s.add_argument("--host", default="0.0.0.0")
     s.add_argument("--port", type=int, default=8000)
@@ -45,6 +48,10 @@ def main():
         print(json.dumps(report, indent=2))
         if not report["passed"]:
             sys.exit(1)
+    elif args.command == "drift-reference":
+        X, _ = split_features_target(load_train(cfg), cfg)
+        write_reference(build_reference(X, X.columns), cfg.drift_reference_path)
+        print(f"Saved {cfg.drift_reference_path}")
     elif args.command == "serve":
         import uvicorn
 

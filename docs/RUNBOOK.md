@@ -106,3 +106,67 @@ kubectl -n mobile-price rollout status deployment/mobile-price-api
 git revert <bad-commit-sha>
 git push origin main
 ```
+
+---
+
+## 6. Part 2: Agent Operations
+
+### Service Level Objectives
+
+| Indicator (SLI) | Target (SLO, 30 days) | Alert |
+| --- | --- | --- |
+| Questions with a complete answer (not `error`, not `degraded`) | >= 99% | `AgentErrorBudgetBurn`: burn rate above 14.4 over 5 minutes and 1 hour |
+| Questions answered within 30 s | >= 95% | `AgentSlow`: below target for 5 minutes |
+| Agent reachable by Prometheus | always | `AgentDown`: 2 minutes |
+| Input drift per feature (PSI) | <= 0.25 | `PriceModelInputDrift`: above for 5 minutes |
+
+Refused questions are not counted. The rules are in `monitoring/slo-rules.yaml`, with tests in `slo-rules.test.yaml`.
+
+### Run everything on minikube
+```bash
+bash scripts/minikube-up.sh       # Prometheus, Grafana, Argo CD, then the application through GitOps
+bash scripts/port-forward.sh      # agent :8080, price API :8000, MLflow :5000, Grafana :3000, Argo CD :8443
+```
+**The first release needs three manual steps:**
+1. Merge to `main` and wait for a green pipeline: it builds both images and commits their tag.
+2. In GitHub, open Packages, then `mobile-price-ml-agent`, then Package settings, and make it public. New packages are
+   private, and minikube would report `ImagePullBackOff`.
+3. If `main` is a protected branch, allow GitHub Actions to push to it. Otherwise the job `gitops-bump` fails.
+
+### Run without Kubernetes
+```bash
+pip install -r requirements.txt -r requirements-agent.txt -r requirements-dev.txt
+export PYTHONPATH=src LLM_MODEL=qwen3-4b-cpu4       # PowerShell: $env:PYTHONPATH="src"; $env:LLM_MODEL="qwen3-4b-cpu4"
+ollama create qwen3-4b-cpu4 -f k8s/llm/Modelfile    # needs Ollama from ollama.com
+python main.py serve                                  # terminal 1: price API on :8000
+uvicorn price_agent.api:app --port 8080               # terminal 2: the agent
+python -m price_agent.evaluate                        # terminal 3: the same gate as in CI
+```
+For traces, start `mlflow server --port 5000` and set `MLFLOW_TRACKING_URI=http://localhost:5000` before the agent.
+
+### Change the LLM
+1. Change `FROM` in `k8s/llm/Modelfile`, and `LLM_MODEL` in both `k8s/llm/kustomization.yaml` and
+   `.github/workflows/ci.yml` (a test checks that they are equal).
+2. Open a pull request. The evaluation gate decides whether the new model is good enough.
+
+---
+
+## 7. Part 2: Incidents
+
+Start with the dashboard, then open a bad trace in MLflow. **The red or longest span is the component to fix.**
+
+| Symptom | Likely cause | Check | Fix |
+| --- | --- | --- | --- |
+| Outcome `degraded`, tool status `error`, span `predict_price_tier` red | The price API is down | `kubectl -n mobile-price get pods -l app=mobile-price-api` | Scale it up, or roll back its last release |
+| `/ask` returns 503, span `llm` red | The LLM server is down or still loading | `kubectl -n mobile-price logs deploy/ollama -c model` and `-c ollama` | Wait for the download; if the pod was `OOMKilled`, raise its memory limit |
+| `AgentSlow`, more than 1 question in progress | Questions queue, because Ollama answers one at a time | Panels "questions in progress" and "LLM CPU" | Give Ollama more CPU, or slow the clients down |
+| `AgentSlow`, but nothing is queuing | Threads and CPU limit do not match | `num_thread` in the Modelfile against `limits.cpu` in `ollama.yaml` | Make them equal |
+| `PriceModelInputDrift` | Users ask about other phones than the training data | Panel "Input drift per feature" | Check the callers; collect labelled data and retrain |
+| Refusals rise suddenly | An attack, or a pattern that is too strict | Panel "Guardrail refusals" by reason | Add the refused question to `tests/agent/test_guardrails.py`, then adjust the pattern |
+| No new traces, but answers work | MLflow is down, or rejects the host name | Agent log: "MLflow is not reachable" | Restart MLflow; check `--allowed-hosts` in `mlflow.yaml` |
+| The evaluation gate fails in CI | A prompt, document or model change lowered the quality | Artifact `agent-eval`, field `results` | Fix the change. Lower a threshold only with a written reason |
+
+### Roll back a release
+```bash
+git revert <sha of the "deploy: sha-..." commit> && git push   # Argo CD goes back to the previous images
+```

@@ -1,0 +1,24 @@
+# Dashboard, scrape targets and SLO alerts. Separate from the application, because these objects need the CRDs of
+# kube-prometheus-stack: if Prometheus is missing, only this Application fails and the service still deploys.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mobile-price-monitoring
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/shatnawiO/mobile-price-ml.git
+    targetRevision: main
+    path: monitoring
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mobile-price
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

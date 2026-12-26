@@ -9,3 +9,11 @@ resources:
   - deployment.yaml
   - service.yaml
   - hpa.yaml
+  - llm
+
+# CI writes the commit tag here after a green build on main. Argo CD sees the commit and rolls out the new images.
+images:
+  - name: ghcr.io/shatnawio/mobile-price-ml
+    newTag: latest
+  - name: ghcr.io/shatnawio/mobile-price-ml-agent
+    newTag: latest

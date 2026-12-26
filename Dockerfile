@@ -28,8 +28,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Patch OS security updates and strip unused build tooling from base Python image
-RUN apt-get update && \
+# Patch OS security updates and strip unused build tooling from base Python image.
+# CI passes the date, so the cached layer is rebuilt daily and picks up new security updates.
+ARG SECURITY_UPDATES=none
+RUN echo "security updates: $SECURITY_UPDATES" && \
+    apt-get update && \
     apt-get upgrade -y --no-install-recommends && \
     rm -rf /var/lib/apt/lists/* && \
     rm -rf /usr/local/lib/python3.11/site-packages/pip* \
@@ -41,6 +44,7 @@ RUN apt-get update && \
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=appuser:appuser src ./src
 COPY --chown=appuser:appuser artifacts/best_model.joblib ./artifacts/best_model.joblib
+COPY --chown=appuser:appuser artifacts/drift_reference.json ./artifacts/drift_reference.json
 COPY --chown=appuser:appuser artifacts/metrics.json ./artifacts/metrics.json
 COPY --chown=appuser:appuser artifacts/promotion_gate.json ./artifacts/promotion_gate.json
 

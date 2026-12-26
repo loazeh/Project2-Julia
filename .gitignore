@@ -13,3 +13,4 @@ mlflow.db-*
 htmlcov/
 .DS_Store
 Thumbs.db
+reports/
