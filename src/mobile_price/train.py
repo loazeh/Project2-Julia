@@ -8,6 +8,7 @@ from sklearn.model_selection import GridSearchCV, StratifiedKFold, cross_val_sco
 
 from .config import Config
 from .data import data_summary, load_train, split_features_target, train_val_split
+from .drift import build_reference, write_reference
 from .gate import evaluate_promotion_gate, load_existing_metrics, write_promotion_report
 from .models import get_models, get_param_grids
 from .reporting import plot_confusion, plot_feature_importance, plot_model_comparison
@@ -101,6 +102,7 @@ def run_training(
     if gate_report["passed"]:
         joblib.dump({"model": final_model, "features": list(X.columns), "label_names": cfg.label_names},
                     cfg.model_path)
+        write_reference(build_reference(X, X.columns), cfg.drift_reference_path)
         with open(cfg.metrics_path, "w", encoding="utf-8") as f:
             json.dump(metrics, f, indent=2)
         print(f"Best model: {best_name} | val accuracy {best['val_accuracy']:.4f}")

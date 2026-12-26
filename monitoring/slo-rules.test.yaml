@@ -1,0 +1,60 @@
+# Unit tests of the alerts: python scripts/extract_rules.py > rules.yml && promtool test rules slo-rules.test.yaml
+rule_files: [rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: a broken price model pages, healthy traffic does not
+    interval: 1m
+    input_series:
+      - {series: 'up{job="price-agent"}', values: "1x40"}
+      - {series: 'agent_requests_total{outcome="answered"}', values: "0+6x20 120+3x20"}
+      - {series: 'agent_requests_total{outcome="degraded"}', values: "0x20 0+3x20"}
+      - {series: 'agent_requests_total{outcome="error"}', values: "0x40"}
+      - {series: 'agent_requests_total{outcome="refused"}', values: "0+20x40"}
+    alert_rule_test:
+      - {eval_time: 20m, alertname: AgentErrorBudgetBurn, exp_alerts: []}
+      - eval_time: 40m
+        alertname: AgentErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: "50% of the questions fail (SLO: at most 1%)"
+              runbook: "docs/RUNBOOK.md, section 7: find the failing span in MLflow, then fix that component"
+
+  - name: one failed question on a quiet day does not page
+    interval: 1m
+    input_series:
+      - {series: 'up{job="price-agent"}', values: "1x20"}
+      - {series: 'agent_requests_total{outcome="error"}', values: "0x10 1x10"}
+    alert_rule_test:
+      - {eval_time: 12m, alertname: AgentErrorBudgetBurn, exp_alerts: []}
+
+  - name: drift is reported for the drifted feature only
+    interval: 1m
+    input_series:
+      - {series: 'up{job="price-agent"}', values: "1x20"}
+      - {series: 'mobile_price_feature_drift_psi{feature="ram", pod="a"}', values: "0.5x20"}
+      - {series: 'mobile_price_feature_drift_psi{feature="ram", pod="b"}', values: "0.1x20"}
+      - {series: 'mobile_price_feature_drift_psi{feature="wifi", pod="a"}', values: "0.02x20"}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PriceModelInputDrift
+        exp_alerts:
+          - exp_labels: {severity: ticket, feature: ram}
+            exp_annotations:
+              summary: "Input drift on ram: PSI 0.50 (limit 0.25)"
+              runbook: "docs/RUNBOOK.md, section 7: compare recent requests with data/train.csv, then retrain"
+
+  - name: an agent that disappears pages
+    interval: 1m
+    input_series:
+      - {series: 'up{job="price-agent"}', values: "1x5 0x10"}
+    alert_rule_test:
+      - {eval_time: 5m, alertname: AgentDown, exp_alerts: []}
+      - eval_time: 12m
+        alertname: AgentDown
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: "Prometheus cannot reach the agent"
+              runbook: "docs/RUNBOOK.md, section 7: kubectl -n mobile-price get pods"

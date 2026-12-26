@@ -2,16 +2,24 @@
 
 import json
 import os
-import threading
 import time
 from contextlib import asynccontextmanager
 from typing import Dict, List, Optional
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, Header, HTTPException, Request, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+)
 from pydantic import BaseModel, ConfigDict, Field
 
 from .config import Config
+from .drift import DriftMonitor
 from .predict import load_model, predict_dataframe, predict_one
 
 
@@ -85,55 +93,33 @@ class BatchPredictionResponse(BaseModel):
 
 
 class _ServiceMetrics:
-    """Thread-safe in-memory request and prediction counters."""
+    """Prometheus metrics for one application instance (its own registry, so tests do not share state)."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self.requests_total = 0
-        self.errors_total = 0
-        self.latency_sum = 0.0
-        self.latency_count = 0
-        self.predictions_by_label: Dict[str, int] = {}
+        self.registry = CollectorRegistry()
+        self.requests = Counter(
+            "mobile_price_requests_total", "HTTP requests.", ["path", "status"], registry=self.registry
+        )
+        self.latency = Histogram(
+            "mobile_price_request_latency_seconds", "HTTP request latency in seconds.", ["path"],
+            buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5), registry=self.registry,
+        )
+        self.predictions = Counter(
+            "mobile_price_predictions_total", "Predicted mobile price labels.", ["label"], registry=self.registry
+        )
+        self.drift = Gauge(
+            "mobile_price_feature_drift_psi", "PSI of recent inputs against the training data.", ["feature"],
+            registry=self.registry,
+        )
 
-    def record_prediction(self, label: str, latency_seconds: float) -> None:
-        with self._lock:
-            self.requests_total += 1
-            self.latency_sum += latency_seconds
-            self.latency_count += 1
-            self.predictions_by_label[label] = self.predictions_by_label.get(label, 0) + 1
+    def record_labels(self, labels: List[str]) -> None:
+        for label in labels:
+            self.predictions.labels(label).inc()
 
-    def record_batch(self, labels: List[str], latency_seconds: float) -> None:
-        with self._lock:
-            self.requests_total += 1
-            self.latency_sum += latency_seconds
-            self.latency_count += 1
-            for label in labels:
-                self.predictions_by_label[label] = self.predictions_by_label.get(label, 0) + 1
-
-    def record_error(self) -> None:
-        with self._lock:
-            self.requests_total += 1
-            self.errors_total += 1
-
-    def to_prometheus(self) -> str:
-        with self._lock:
-            lines = [
-                "# HELP mobile_price_requests_total Total prediction HTTP requests.",
-                "# TYPE mobile_price_requests_total counter",
-                f"mobile_price_requests_total {self.requests_total}",
-                "# HELP mobile_price_prediction_errors_total Total failed prediction requests.",
-                "# TYPE mobile_price_prediction_errors_total counter",
-                f"mobile_price_prediction_errors_total {self.errors_total}",
-                "# HELP mobile_price_request_latency_seconds Total request latency in seconds.",
-                "# TYPE mobile_price_request_latency_seconds summary",
-                f"mobile_price_request_latency_seconds_sum {self.latency_sum:.6f}",
-                f"mobile_price_request_latency_seconds_count {self.latency_count}",
-                "# HELP mobile_price_predictions_total Predicted mobile price labels.",
-                "# TYPE mobile_price_predictions_total counter",
-            ]
-            for label, count in sorted(self.predictions_by_label.items()):
-                lines.append(f'mobile_price_predictions_total{{label="{label}"}} {count}')
-        return "\n".join(lines) + "\n"
+    def to_prometheus(self, drift_scores: Dict[str, float]) -> bytes:
+        for feature, score in drift_scores.items():
+            self.drift.labels(feature).set(score)
+        return generate_latest(self.registry)
 
 
 def _extract_probabilities(row: dict, label_names: dict) -> Dict[str, float]:
@@ -156,6 +142,7 @@ def _load_runtime_artifacts(app: FastAPI, cfg: Config) -> None:
     app.state.bundle = load_model(cfg.model_path) if cfg.model_path.exists() else None
     app.state.metrics_meta = _load_json_if_exists(cfg.metrics_path)
     app.state.gate_meta = _load_json_if_exists(cfg.promotion_gate_path)
+    app.state.drift = DriftMonitor(_load_json_if_exists(cfg.drift_reference_path))
 
 
 def create_app(cfg: Optional[Config] = None) -> FastAPI:
@@ -177,13 +164,29 @@ def create_app(cfg: Optional[Config] = None) -> FastAPI:
     application.state.bundle = None
     application.state.metrics_meta = None
     application.state.gate_meta = None
+    application.state.drift = DriftMonitor(None)
     application.state.telemetry = _ServiceMetrics()
+
+    @application.middleware("http")
+    async def observe(request: Request, call_next):
+        start = time.perf_counter()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            # Only the inference routes: probes and scrapes would hide real traffic and slow requests.
+            path = request.url.path
+            if path in ("/predict", "/predict/batch"):
+                telemetry = application.state.telemetry
+                telemetry.requests.labels(path, str(status)).inc()
+                telemetry.latency.labels(path).observe(time.perf_counter() - start)
 
     def _require_bundle() -> dict:
         if application.state.bundle is None:
             _load_runtime_artifacts(application, cfg)
         if application.state.bundle is None:
-            application.state.telemetry.record_error()
             raise HTTPException(
                 status_code=503,
                 detail="Model artifact not loaded. Run training before serving predictions.",
@@ -238,13 +241,16 @@ def create_app(cfg: Optional[Config] = None) -> FastAPI:
         }
 
     @application.post("/predict", response_model=PredictionResponse, tags=["inference"])
-    def predict(payload: PhoneFeatures) -> PredictionResponse:
+    def predict(payload: PhoneFeatures, x_imputed_features: str = Header(default="")) -> PredictionResponse:
+        """X-Imputed-Features lists specs the caller guessed, so drift monitoring can ignore them."""
         bundle = _require_bundle()
         start = time.perf_counter()
-        result = predict_one(payload.model_dump(), bundle)
+        features = payload.model_dump()
+        result = predict_one(features, bundle)
         elapsed = time.perf_counter() - start
         label = str(result["label"])
-        application.state.telemetry.record_prediction(label, elapsed)
+        application.state.telemetry.record_labels([label])
+        application.state.drift.observe(features, x_imputed_features.split(","))
         return PredictionResponse(
             prediction=int(result["prediction"]),
             label=label,
@@ -274,7 +280,9 @@ def create_app(cfg: Optional[Config] = None) -> FastAPI:
                     latency_ms=per_item_ms,
                 )
             )
-        application.state.telemetry.record_batch(labels, elapsed)
+        application.state.telemetry.record_labels(labels)
+        for item in payload.items:
+            application.state.drift.observe(item.model_dump())
         return BatchPredictionResponse(
             predictions=predictions,
             count=len(predictions),
@@ -284,8 +292,8 @@ def create_app(cfg: Optional[Config] = None) -> FastAPI:
     @application.get("/metrics", tags=["observability"])
     def metrics() -> Response:
         return Response(
-            content=application.state.telemetry.to_prometheus(),
-            media_type="text/plain; version=0.0.4",
+            content=application.state.telemetry.to_prometheus(application.state.drift.scores()),
+            media_type=CONTENT_TYPE_LATEST,
         )
 
     return application

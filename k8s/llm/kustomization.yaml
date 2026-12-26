@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ollama.yaml
+  - agent.yaml
+  - mlflow.yaml
+
+# Generated names carry a hash, so a changed setting restarts the pods that use it.
+configMapGenerator:
+  - name: agent-config
+    literals:
+      - LLM_BASE_URL=http://ollama:11434/v1
+      - LLM_MODEL=qwen3-4b-cpu4
+      - LLM_TIMEOUT_SECONDS=120
+      - PRICE_API_URL=http://mobile-price-api
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - OLLAMA_KEEP_ALIVE=-1
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_CONTEXT_LENGTH=4096
+  - name: ollama-modelfile
+    files:
+      - Modelfile

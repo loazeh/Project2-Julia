@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: price-agent
+spec:
+  selector:
+    matchLabels: {app: price-agent}
+  endpoints:
+    - {port: http, path: /metrics, interval: 15s}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: mobile-price-api
+spec:
+  selector:
+    matchLabels: {app: mobile-price-api}
+  endpoints:
+    - {port: http, path: /metrics, interval: 15s}

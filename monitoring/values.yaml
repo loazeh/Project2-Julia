@@ -1,0 +1,17 @@
+# kube-prometheus-stack, sized for minikube. The versions and the install command are in scripts/minikube-up.sh.
+alertmanager:
+  alertmanagerSpec:
+    resources: {requests: {cpu: 20m, memory: 64Mi}}
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    resources: {requests: {cpu: 100m, memory: 400Mi}}
+    serviceMonitorSelectorNilUsesHelmValues: false   # also select ServiceMonitors without the Helm release label
+    ruleSelectorNilUsesHelmValues: false
+grafana:
+  sidecar:
+    dashboards: {enabled: true, label: grafana_dashboard, searchNamespace: ALL}
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}

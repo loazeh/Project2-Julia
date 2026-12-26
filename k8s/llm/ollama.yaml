@@ -1,0 +1,93 @@
+# The LLM server. Ollama instead of vLLM: see "Why Ollama" in docs/MODEL_MEMO.md.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  labels: {app: ollama}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy: {type: Recreate}          # two copies of the model would not fit in memory
+  selector:
+    matchLabels: {app: ollama}
+  template:
+    metadata:
+      labels: {app: ollama}
+    spec:
+      enableServiceLinks: false       # a Service called "ollama" would otherwise inject OLLAMA_* variables
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: model                 # downloads the base model if the volume does not have it yet
+          image: ollama/ollama:0.40.25
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              ollama serve &
+              until ollama list >/dev/null 2>&1; do sleep 1; done
+              ollama create "$LLM_MODEL" -f /config/Modelfile
+          envFrom: &env
+            - configMapRef: {name: agent-config}
+          env: &paths
+            - {name: OLLAMA_MODELS, value: /models}
+            - {name: HOME, value: /tmp}
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts: &mounts
+            - {name: models, mountPath: /models}
+            - {name: modelfile, mountPath: /config}
+            - {name: tmp, mountPath: /tmp}
+          resources: &size
+            requests: {cpu: "2", memory: 4Gi}
+            limits: {cpu: "4", memory: 5Gi}      # cpu = num_thread in the Modelfile
+      containers:
+        - name: ollama
+          image: ollama/ollama:0.40.25
+          envFrom: *env
+          env: *paths
+          securityContext: *locked
+          volumeMounts: *mounts
+          resources: *size
+          ports:
+            - {name: http, containerPort: 11434}
+          readinessProbe:
+            httpGet: {path: /api/version, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /api/version, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6       # a busy CPU answers late: do not kill a pod that is generating
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: ollama-models}
+        - name: modelfile
+          configMap: {name: ollama-modelfile}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  labels: {app: ollama}
+spec:
+  selector: {app: ollama}
+  ports:
+    - {name: http, port: 11434, targetPort: http}

@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: mobile-price
+
+resources:
+  - servicemonitors.yaml
+  - slo-rules.yaml
+
+configMapGenerator:
+  - name: price-agent-dashboard
+    files:
+      - dashboard.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"        # the Grafana sidecar loads every ConfigMap with this label

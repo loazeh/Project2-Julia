@@ -65,6 +65,10 @@ class Config:
         return self.artifacts_dir / "promotion_gate.json"
 
     @property
+    def drift_reference_path(self) -> Path:
+        return self.artifacts_dir / "drift_reference.json"
+
+    @property
     def mlflow_db_path(self) -> Path:
         return self.root_dir / "mlflow.db"
 

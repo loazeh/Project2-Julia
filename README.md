@@ -2,6 +2,8 @@
 
 A production-grade MLOps service that classifies mobile phones into 4 price tiers (`0 = low cost`, `1 = medium cost`, `2 = high cost`, `3 = very high cost`) from 20 hardware specifications, complete with a **FastAPI** inference API, **MLflow** experiment tracking & **promotion gate**, multi-stage non-root **Docker** packaging, **GitHub Actions CI/CD** (tests, Bandit, `pip-audit`, Trivy, GHCR image push), and **Minikube GitOps** deployment manifests.
 
+**Part 2** adds an **LLM agent** that answers shop questions in English and Arabic and uses this model as its tool. See [Part 2: LLM Agent](#part-2-llm-agent).
+
 ## Architecture
 
 ```mermaid
@@ -29,7 +31,7 @@ mobile_price_ml/
 ├── requirements-dev.txt            Test, lint, and security scan tools
 ├── Dockerfile                      Multi-stage, non-root (UID 10001) container
 ├── COST.md                         Resource sizing & monthly cost analysis
-├── .github/workflows/ci.yml        CI/CD: Ruff, train+gate, 20 tests, Bandit, pip-audit, Trivy, GHCR push
+├── .github/workflows/ci.yml        CI/CD: lint, train+gate, tests, agent evaluation gate, security scans, GHCR push, GitOps tag commit
 ├── docs/
 │   ├── ARCHITECTURE.md             Architecture & component responsibilities
 │   ├── PROPOSAL.md                 Problem statement, data source, and SLOs
@@ -67,7 +69,7 @@ mobile_price_ml/
 pip install -r requirements.txt -r requirements-dev.txt
 python main.py train      # trains, logs to MLflow, evaluates promotion gate, saves artifacts
 python main.py gate       # verifies promotion gate status
-pytest -v tests           # runs 20 unit & API tests
+pytest -v tests           # needs requirements-agent.txt too (Part 2 tests)
 python main.py serve      # starts FastAPI on http://localhost:8000
 ```
 
@@ -115,3 +117,34 @@ See [docs/RUNBOOK.md](docs/RUNBOOK.md) for troubleshooting and rollback instruct
 - **Best Model:** Logistic Regression (`C = 10`)
 - **Validation Accuracy:** `97.5%` | **Macro F1:** `97.5%` | **5-Fold CV:** `96.31%`
 - **Promotion Gate:** `PROMOTED` (`val_accuracy >= 0.90`, `val_macro_f1 >= 0.90`, per-class `F1 >= 0.85`)
+
+---
+
+# Part 2: LLM Agent
+
+```bash
+curl -X POST http://localhost:8080/ask -H "Content-Type: application/json" \
+  -d '{"question": "Which price tier is a phone with 3900 MB of RAM and a 1900 mAh battery?"}'
+```
+
+The agent finds the relevant shop document, lets a small LLM call the Part 1 model when the question gives a RAM size, and answers with its source. The LLM runs in our own cluster.
+
+| Requirement | Where |
+| --- | --- |
+| LLM served in minikube | `k8s/llm/ollama.yaml`: Qwen3 4B on Ollama, CPU only ([why not vLLM](docs/MODEL_MEMO.md#why-ollama-and-not-vllm)) |
+| Agent that uses the Part 1 model | `src/price_agent/agent.py`, `tool.py` |
+| GitOps with Argo CD | `gitops/`; CI commits each new image tag to `k8s/kustomization.yaml` |
+| Tracing | `src/price_agent/tracing.py`: MLflow spans for retrieval, LLM and tool, with token counts |
+| Golden-set evaluation in CI | `evals/golden.jsonl` (30 questions, 10 in Arabic), `src/price_agent/evaluate.py`, job `agent-eval` |
+| Guardrails | `src/price_agent/guardrails.py`: input limit, PII, prompt injection in English and Arabic |
+| Dashboard, SLO, alerts, drift | `monitoring/`, `src/mobile_price/drift.py` |
+| Cost report | [COST.md](COST.md#part-2-llm-agent) |
+| Model memo | [docs/MODEL_MEMO.md](docs/MODEL_MEMO.md) |
+| Demo | [docs/DEMO.md](docs/DEMO.md) |
+| Screenshots of a local run | Price API stopped: [dashboard](docs/evidence/dashboard-fault.png), [trace](docs/evidence/trace-fault.png). Shifted traffic: [drift](docs/evidence/dashboard-drift.png) |
+
+**Start it:** `bash scripts/minikube-up.sh` for the whole platform, or [without Kubernetes](docs/RUNBOOK.md#run-without-kubernetes).
+
+**More:** [architecture and decisions](docs/ARCHITECTURE.md#part-2-llm-agent), [operations and incidents](docs/RUNBOOK.md#6-part-2-agent-operations).
+
+The structure of the agent, the evaluation and the monitoring follows the course's Lab 6 starter.
