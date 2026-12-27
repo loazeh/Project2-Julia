@@ -71,9 +71,11 @@ def ready() -> dict:
     accepted = [model]
     if ":" not in model.rsplit("/", 1)[-1]:
         accepted.append(f"{model}:latest")
-    if not any(isinstance(item, dict) and item.get("id") in accepted for item in models):
-        raise HTTPException(503, f"Configured model {model} is missing from the LLM server")
-    return {"status": "ready", "model": model}
+    # Prefer an exact ID if the server advertises both spellings in any order.
+    for candidate in accepted:
+        if any(isinstance(item, dict) and item.get("id") == candidate for item in models):
+            return {"status": "ready", "model": model, "resolved_model": candidate}
+    raise HTTPException(503, f"Configured model {model} is missing from the LLM server")
 
 
 @app.post("/ask", response_model=Answer)
