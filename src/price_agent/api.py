@@ -54,11 +54,26 @@ def health() -> dict:
 @app.get("/ready")
 def ready() -> dict:
     """Can the agent answer now? For people and CI; the Kubernetes probe uses /health (see k8s/llm/agent.yaml)."""
+    model = settings.llm_model()
     try:
-        httpx.get(settings.llm_base_url() + "/models", timeout=3).raise_for_status()
-        return {"status": "ready", "model": settings.llm_model()}
+        response = httpx.get(settings.llm_base_url() + "/models", timeout=3)
+        response.raise_for_status()
+        catalog = response.json()
     except httpx.HTTPError as error:
         raise HTTPException(503, "The LLM server is not reachable") from error
+    except ValueError as error:
+        raise HTTPException(503, "The LLM server returned an invalid model list") from error
+
+    models = catalog.get("data") if isinstance(catalog, dict) else None
+    if not isinstance(models, list):
+        raise HTTPException(503, "The LLM server returned an invalid model list")
+    # Ollama advertises untagged model names with the default :latest tag.
+    accepted = [model]
+    if ":" not in model.rsplit("/", 1)[-1]:
+        accepted.append(f"{model}:latest")
+    if not any(isinstance(item, dict) and item.get("id") in accepted for item in models):
+        raise HTTPException(503, f"Configured model {model} is missing from the LLM server")
+    return {"status": "ready", "model": model}
 
 
 @app.post("/ask", response_model=Answer)

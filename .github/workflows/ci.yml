@@ -102,6 +102,9 @@ jobs:
           curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:11434/api/version
           docker exec ollama ollama create "$LLM_MODEL" -f /config/Modelfile
 
+      - name: Verify the configured LLM is present before evaluation
+        run: python -c "from price_agent.api import ready; print(ready())"
+
       - name: Start the Part 1 price model
         run: |
           python -m uvicorn mobile_price.api:app --port 8000 &

@@ -148,3 +148,23 @@ The agent finds the relevant shop document, lets a small LLM call the Part 1 mod
 **More:** [architecture and decisions](docs/ARCHITECTURE.md#part-2-llm-agent), [operations and incidents](docs/RUNBOOK.md#6-part-2-agent-operations).
 
 The structure of the agent, the evaluation and the monitoring follows the course's Lab 6 starter.
+
+### Checking the selected model
+
+The agent's `GET /ready` reads Ollama's model list. A running server with an empty
+catalogue cannot serve the configured model. The check returns HTTP 503 for a missing
+model, an invalid catalogue or an unreachable server. An untagged name also matches
+Ollama's default `:latest` tag. CI runs this check before the golden questions.
+The golden set then tests actual generation, tool use and refusal quality.
+
+Run `python -m pytest -v tests/agent/test_readiness.py` to exercise those catalogue
+cases without changing the running model. With the agent running, compare
+`curl http://localhost:8080/health` with `curl http://localhost:8080/ready`.
+Kubernetes keeps probing `/health` so a dependency outage remains observable in
+request metrics and traces.
+
+For a laptop with less than the 14 GB free RAM assumed by the full cluster script,
+the group can rehearse with Ollama in Docker Compose alongside the cluster.
+Use the same Modelfile and model name. Keep the model on local storage and set
+`LLM_BASE_URL` to the Ollama service reachable from the agent. This frees the
+cluster's 4 GiB Ollama memory request. The checked-in default is the in-cluster deployment.
