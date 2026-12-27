@@ -4,6 +4,12 @@ A production-grade MLOps service that classifies mobile phones into 4 price tier
 
 **Part 2** adds an **LLM agent** that answers shop questions in English and Arabic and uses this model as its tool. See [Part 2: LLM Agent](#part-2-llm-agent).
 
+**AI381 · Project Part 2 · Julia's group**
+
+[Agent architecture](docs/ARCHITECTURE.md#part-2-llm-agent) · [Cost comparison](COST.md#part-2-llm-agent) · [Model selection](docs/MODEL_MEMO.md) · [Live demo](docs/DEMO.md) · [CI runs](https://github.com/loazeh/Project2-Julia/actions)
+
+This repository continues the [original group project](https://github.com/shatnawiO/mobile-price-ml/tree/586c0366a07dbb098cfa8782ea9e87971bcd3712) with its commit history intact. Both Argo CD applications track this repository's main branch.
+
 ## Architecture
 
 ```mermaid
@@ -97,12 +103,12 @@ curl -X POST http://localhost:8000/predict \
 
 ```bash
 # Build & run locally
-docker build -t ghcr.io/shatnawio/mobile-price-ml:latest .
-docker run -p 8000:8000 ghcr.io/shatnawio/mobile-price-ml:latest
+docker build -t ghcr.io/loazeh/project2-julia:latest .
+docker run -p 8000:8000 ghcr.io/loazeh/project2-julia:latest
 
 # Deploy to Minikube
 minikube start
-minikube image load ghcr.io/shatnawio/mobile-price-ml:latest
+minikube image load ghcr.io/loazeh/project2-julia:latest
 kubectl apply -k k8s/
 minikube service mobile-price-api -n mobile-price --url
 

@@ -23,7 +23,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: agent
-          image: ghcr.io/shatnawio/mobile-price-ml-agent:latest   # kustomization.yaml sets the real tag
+          image: ghcr.io/loazeh/project2-julia-agent:latest   # kustomization.yaml sets the real tag
           imagePullPolicy: IfNotPresent
           ports:
             - {name: http, containerPort: 8080}

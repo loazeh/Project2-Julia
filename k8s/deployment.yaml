@@ -33,7 +33,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: api
-          image: ghcr.io/shatnawio/mobile-price-ml:latest
+          image: ghcr.io/loazeh/project2-julia:latest
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

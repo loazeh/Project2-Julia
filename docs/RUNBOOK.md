@@ -40,8 +40,8 @@ curl http://localhost:8000/model-info
 ## 3. Docker Build & Local Verification
 
 ```bash
-docker build -t ghcr.io/shatnawio/mobile-price-ml:latest .
-docker run -d --name mobile-price-api -p 8000:8000 ghcr.io/shatnawio/mobile-price-ml:latest
+docker build -t ghcr.io/loazeh/project2-julia:latest .
+docker run -d --name mobile-price-api -p 8000:8000 ghcr.io/loazeh/project2-julia:latest
 curl http://localhost:8000/ready
 docker stop mobile-price-api && docker rm mobile-price-api
 ```
@@ -53,7 +53,7 @@ docker stop mobile-price-api && docker rm mobile-price-api
 ### Option A: Direct Kustomize Deploy to Minikube
 ```bash
 minikube start
-minikube image load ghcr.io/shatnawio/mobile-price-ml:latest
+minikube image load ghcr.io/loazeh/project2-julia:latest
 kubectl apply -k k8s/
 kubectl -n mobile-price rollout status deployment/mobile-price-api
 minikube service mobile-price-api -n mobile-price --url
@@ -93,7 +93,7 @@ kubectl -n argocd get application mobile-price-api
   kubectl -n mobile-price logs -l app=mobile-price-api --tail=100
   ```
 - **Common Causes:**
-  - `ImagePullBackOff`: Make sure the GHCR package is public or `imagePullSecret` is configured, OR load the local image into Minikube (`minikube image load ghcr.io/shatnawio/mobile-price-ml:latest`).
+  - `ImagePullBackOff`: Make sure the GHCR package is public or `imagePullSecret` is configured, OR load the local image into Minikube (`minikube image load ghcr.io/loazeh/project2-julia:latest`).
   - Permission denied on `/tmp`: Verify `tmp-dir` `emptyDir` volume is mounted at `/tmp` because `readOnlyRootFilesystem: true` is enabled.
 
 ### Rollback Procedure

@@ -13,7 +13,7 @@ resources:
 
 # CI writes the commit tag here after a green build on main. Argo CD sees the commit and rolls out the new images.
 images:
-  - name: ghcr.io/shatnawio/mobile-price-ml
+  - name: ghcr.io/loazeh/project2-julia
     newTag: latest
-  - name: ghcr.io/shatnawio/mobile-price-ml-agent
+  - name: ghcr.io/loazeh/project2-julia-agent
     newTag: latest

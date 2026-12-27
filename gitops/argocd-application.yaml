@@ -8,7 +8,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/shatnawiO/mobile-price-ml.git
+    repoURL: https://github.com/loazeh/Project2-Julia.git
     targetRevision: main
     path: k8s
   destination:

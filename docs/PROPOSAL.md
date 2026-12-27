@@ -16,4 +16,4 @@ Hardware manufacturers, e-commerce platforms, and pricing analysts need a fast, 
 - **Serving:** FastAPI + Pydantic v2 validation + Prometheus `/metrics`.
 - **Tracking & Registry:** MLflow (`sqlite:///mlflow.db`) with automated promotion gate.
 - **Packaging & Security:** Multi-stage non-root Dockerfile scanned with Bandit, `pip-audit`, and Trivy.
-- **Delivery:** GitHub Actions CI/CD pushing to GHCR (`ghcr.io/shatnawio/mobile-price-ml`) + Kustomize & Argo CD manifests (`k8s/`, `gitops/`) targeting Minikube.
+- **Delivery:** GitHub Actions CI/CD pushing to GHCR (`ghcr.io/loazeh/project2-julia`) + Kustomize & Argo CD manifests (`k8s/`, `gitops/`) targeting Minikube.

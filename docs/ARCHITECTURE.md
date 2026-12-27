@@ -17,7 +17,7 @@ flowchart LR
     subgraph CICD["GitHub Actions CI/CD"]
         GH["Git Push / PR (main)"] --> TEST["Lint (Ruff) + Train + Gate + Pytest (20 tests)"]
         TEST --> SEC["Security Scan\nBandit + pip-audit + Trivy"]
-        SEC --> IMG["Build & Push Multi-Stage Image\nghcr.io/shatnawio/mobile-price-ml"]
+        SEC --> IMG["Build & Push Multi-Stage Image\nghcr.io/loazeh/project2-julia"]
     end
 
     subgraph Runtime["Minikube Kubernetes (GitOps via Argo CD)"]
