@@ -14,6 +14,6 @@ resources:
 # CI writes the commit tag here after a green build on main. Argo CD sees the commit and rolls out the new images.
 images:
   - name: ghcr.io/loazeh/project2-julia
-    newTag: latest
+    newTag: sha-81603b5
   - name: ghcr.io/loazeh/project2-julia-agent
-    newTag: latest
+    newTag: sha-81603b5
