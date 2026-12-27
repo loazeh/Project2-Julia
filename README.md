@@ -6,6 +6,8 @@ A production-grade MLOps service that classifies mobile phones into 4 price tier
 
 **AI381 · Project Part 2 · Julia's group**
 
+[Lab 6 model selection](docs/LAB6_SELECTION.md) · [Minikube with GPU Ollama in Compose](deploy/compose-ollama/README.md)
+
 [Agent architecture](docs/ARCHITECTURE.md#part-2-llm-agent) · [Cost comparison](COST.md#part-2-llm-agent) · [Model selection](docs/MODEL_MEMO.md) · [Live demo](docs/DEMO.md) · [CI runs](https://github.com/loazeh/Project2-Julia/actions)
 
 This repository continues the [original group project](https://github.com/shatnawiO/mobile-price-ml/tree/586c0366a07dbb098cfa8782ea9e87971bcd3712) with its commit history intact. Both Argo CD applications track this repository's main branch.
@@ -169,8 +171,8 @@ cases without changing the running model. With the agent running, compare
 Kubernetes keeps probing `/health` so a dependency outage remains observable in
 request metrics and traces.
 
-For a laptop with less than the 14 GB free RAM assumed by the full cluster script,
-the group can rehearse with Ollama in Docker Compose alongside the cluster.
-Use the same Modelfile and model name. Keep the model on local storage and set
-`LLM_BASE_URL` to the Ollama service reachable from the agent. This frees the
-cluster's 4 GiB Ollama memory request. The checked-in default is the in-cluster deployment.
+Docker Desktop on our laptop provides about 7.7 GiB of RAM. The default cluster
+requests 12 GiB. We use a [smaller Minikube profile](deploy/compose-ollama/README.md)
+and run Ollama with Docker Compose on the RTX 3060. This frees the cluster's
+4 GiB Ollama request while keeping the agent, Part 1 API, MLflow and monitoring
+in Kubernetes. Argo CD tracks the same release tags in both profiles.

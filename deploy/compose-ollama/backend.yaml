@@ -1,0 +1,26 @@
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: ollama-compose
+  labels:
+    kubernetes.io/service-name: ollama
+    endpointslice.kubernetes.io/managed-by: ai381-compose
+addressType: IPv4
+ports:
+  - {name: http, protocol: TCP, port: 11434}
+  - {name: cpu, protocol: TCP, port: 9811}
+endpoints:
+  - addresses: ["192.168.49.50"]
+    conditions:
+      ready: true
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ollama-compose
+spec:
+  serviceDiscoveryRole: EndpointSlice
+  selector:
+    matchLabels: {app: ollama}
+  endpoints:
+    - {port: cpu, path: /metrics, interval: 15s}

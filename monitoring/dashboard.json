@@ -640,7 +640,7 @@
    "id": 11,
    "type": "timeseries",
    "title": "Saturation: LLM CPU",
-   "description": "Cores used by the ollama pod. Dashed line: its limit.",
+   "description": "CPU cores used by the Ollama pod or by the Compose model processes. The dashed line is the four-core Kubernetes limit.",
    "gridPos": {
     "x": 18,
     "y": 14,
@@ -714,7 +714,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"mobile-price\",pod=~\"ollama-.*\",container=\"ollama\"}[2m]))",
+     "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"mobile-price\",pod=~\"ollama-.*\",container=\"ollama\"}[2m])) or sum(rate(ollama_process_cpu_seconds_total{namespace=\"mobile-price\"}[2m]))",
      "legendFormat": "cores"
     }
    ]

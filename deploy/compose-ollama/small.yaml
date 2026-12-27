@@ -1,0 +1,28 @@
+defaultRules:
+  create: false
+alertmanager:
+  enabled: false
+grafana:
+  persistence:
+    enabled: false
+  grafana.ini:
+    analytics:
+      check_for_updates: false
+      reporting_enabled: false
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
+    users:
+      allow_sign_up: false
+prometheus:
+  prometheusSpec:
+    retention: 6h
+    retentionSize: "450MB"
+    scrapeInterval: 30s
+    evaluationInterval: 10s
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 350Mi
