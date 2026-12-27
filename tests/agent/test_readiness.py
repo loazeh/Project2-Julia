@@ -10,6 +10,8 @@ from price_agent.api import app
 @pytest.mark.parametrize("configured, advertised, expected", [
     ("shop", ["shop:latest"], 200),
     ("shop", ["other", "shop"], 200),
+    ("shop", ["shop:latest", "shop"], 200),
+    ("localhost:11434/team/shop", ["localhost:11434/team/shop:latest"], 200),
     ("shop", [], 503),
     ("shop", ["shop:old"], 503),
     ("shop:4b", ["shop:latest"], 503),
@@ -28,6 +30,10 @@ def test_ready_requires_configured_model(monkeypatch, configured, advertised, ex
         assert client.get("/health").status_code == 200
         if expected == 200:
             assert response.json()["model"] == configured
+            expected_id = configured if configured in advertised else f"{configured}:latest"
+            assert response.json()["resolved_model"] == expected_id
+        else:
+            assert "resolved_model" not in response.json()
 
 
 @pytest.mark.parametrize("body", ["not JSON", "{}", "[]", '{"data": [null, {"id": []}]}'])

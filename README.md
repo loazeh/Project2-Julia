@@ -163,6 +163,11 @@ model, an invalid catalogue or an unreachable server. An untagged name also matc
 Ollama's default `:latest` tag. CI runs this check before the golden questions.
 The golden set then tests actual generation, tool use and refusal quality.
 
+The response shows the configured name in `model` and the matching catalogue ID
+in `resolved_model`. For example, `qwen3-4b-cpu4` can resolve to
+`qwen3-4b-cpu4:latest`. An exact ID takes precedence. This check inspects the
+catalogue without generating any tokens.
+
 Run `python -m pytest -v tests/agent/test_readiness.py` to exercise those catalogue
 cases without changing the running model. With the agent running, compare
 `curl http://localhost:8080/health` with `curl http://localhost:8080/ready`.
